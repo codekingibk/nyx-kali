@@ -40,6 +40,44 @@ if ! command -v node >/dev/null 2>&1; then
   log "node missing from image"; exit 1
 fi
 
+# --- file capabilities ------------------------------------------------------------------
+# Render runs containers with NoNewPrivs=1, and the kernel refuses to exec any file that
+# carries file capabilities under that flag (nmap's wrapper dies with "Operation not
+# permitted"). The image build strips the xattr, but containerd's overlay has been seen to
+# surface the lower layer's capability on the running container anyway, and root here has
+# no CAP_SETFCAP so `setcap -r` cannot run. Strip at boot by copy-replacing each capped
+# file with a fresh inode: plain `cp` does not copy xattrs, and rename(2) swaps it in.
+strip_file_caps() {
+  local list count=0 failed=0 f rest tmp
+  list="$(getcap -r /usr/bin /usr/sbin /usr/lib /usr/libexec /opt 2>/dev/null || true)"
+  if [ -z "$list" ]; then
+    log "file caps: none present"
+    return 0
+  fi
+  while read -r f rest; do
+    [ -n "$f" ] && [ -f "$f" ] || continue
+    tmp="${f}.nyx-cap-strip.$$"
+    if cp -f "$f" "$tmp" 2>/dev/null \
+      && chmod --reference="$f" "$tmp" 2>/dev/null \
+      && chown --reference="$f" "$tmp" 2>/dev/null \
+      && mv -f "$tmp" "$f" 2>/dev/null; then
+      count=$((count + 1))
+      log "file caps: stripped ${f} (${rest})"
+    else
+      rm -f "$tmp" 2>/dev/null || true
+      failed=$((failed + 1))
+      log "file caps: WARN could not strip ${f}"
+    fi
+  done <<EOF
+${list}
+EOF
+  log "file caps: stripped=${count} failed=${failed}"
+  if command -v nmap >/dev/null 2>&1; then
+    log "nmap check: $(nmap -V 2>&1 | head -n 1)"
+  fi
+}
+strip_file_caps
+
 # --- desktop user -----------------------------------------------------------------
 if ! id -u "$KALI_USER" >/dev/null 2>&1; then
   useradd -m -d "$HOME_DIR" -s /bin/bash "$KALI_USER"

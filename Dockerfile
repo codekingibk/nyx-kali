@@ -3,7 +3,7 @@ FROM kalilinux/kali-rolling
 
 LABEL org.opencontainers.image.source="https://github.com/codekingibk/nyx-kali"
 LABEL org.opencontainers.image.description="NYX Kali Linux desktop: LXDE + TigerVNC + noVNC + authenticated exec gateway"
-LABEL org.opencontainers.image.version="1.0.0"
+LABEL org.opencontainers.image.version="1.1.0"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \

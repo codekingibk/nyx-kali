@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const SERVICE = "nyx-kali";
 const PORT = Number(process.env.PORT) || 8080;
 const KALI_USER = process.env.KALI_USER || "nyx";
@@ -199,6 +199,64 @@ function readUptime() {
   }
 }
 
+/** Seconds since this container's PID 1 started (the box's own uptime). */
+async function readContainerUptime() {
+  const s = (await runQuick("ps", ["-o", "etimes=", "-p", "1"], 2000)).trim();
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+}
+
+function readCgroup() {
+  const out = { memory_limit_mb: 0, memory_used_mb: 0, cpu_quota_cores: 0 };
+  const readInt = (p) => {
+    try {
+      const n = Number(fs.readFileSync(p, "utf8").trim());
+      return Number.isFinite(n) ? n : 0;
+    } catch {
+      return 0;
+    }
+  };
+  // cgroup v2 first, v1 fallback. A limit >= 1<<60 means "unlimited".
+  let lim = readInt("/sys/fs/cgroup/memory.max");
+  let cur = readInt("/sys/fs/cgroup/memory.current");
+  if (!lim) lim = readInt("/sys/fs/cgroup/memory/memory.limit_in_bytes");
+  if (!cur) cur = readInt("/sys/fs/cgroup/memory/memory.usage_in_bytes");
+  if (lim > 0 && lim < 1 << 60) out.memory_limit_mb = Math.round(lim / 1048576);
+  if (cur > 0) out.memory_used_mb = Math.round(cur / 1048576);
+  try {
+    const raw = fs.readFileSync("/sys/fs/cgroup/cpu.max", "utf8").trim().split(/\s+/);
+    const q = Number(raw[0]);
+    const p = Number(raw[1]);
+    if (Number.isFinite(q) && Number.isFinite(p) && q > 0 && p > 0) out.cpu_quota_cores = Math.round((q / p) * 100) / 100;
+  } catch {
+    const q = readInt("/sys/fs/cgroup/cpu/cpu.cfs_quota_us");
+    const p = readInt("/sys/fs/cgroup/cpu/cpu.cfs_period_us");
+    if (q > 0 && p > 0) out.cpu_quota_cores = Math.round((q / p) * 100) / 100;
+  }
+  return out;
+}
+
+function readNoNewPrivs() {
+  try {
+    const m = fs.readFileSync("/proc/self/status", "utf8").match(/^NoNewPrivs:\s+(\d+)/m);
+    return m ? m[1] === "1" : null;
+  } catch {
+    return null;
+  }
+}
+
+async function readFileCaps() {
+  const out = (await runQuick("/bin/sh", ["-c", "getcap -r /usr/bin /usr/sbin /usr/lib /usr/libexec /opt 2>/dev/null | head -20"], 8000)).trim();
+  const files = out
+    ? out
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => l.split(/\s+/)[0])
+    : [];
+  return { count: files.length, files };
+}
+
 function readLoad() {
   try {
     return fs.readFileSync("/proc/loadavg", "utf8").trim().split(/\s+/).slice(0, 3).map(Number);
@@ -208,7 +266,11 @@ function readLoad() {
 }
 
 async function buildStatus() {
-  const procs = await runQuick("ps", ["-eo", "pid,comm,%cpu,%mem", "--sort=-%mem"], 3000);
+  const [procs, containerUptimeS, fileCaps] = await Promise.all([
+    runQuick("ps", ["-eo", "pid,comm,%cpu,%mem", "--sort=-%mem"], 3000),
+    readContainerUptime(),
+    readFileCaps(),
+  ]);
   const processList = procs
     .split("\n")
     .slice(1, 16)
@@ -220,14 +282,29 @@ async function buildStatus() {
     })
     .filter(Boolean);
   const installed = TOOL_BINS.filter((b) => whichSync(b));
+  const hostMem = readMeminfo();
+  const cg = readCgroup();
+  const memory = cg.memory_limit_mb
+    ? {
+        source: "cgroup",
+        total_mb: cg.memory_limit_mb,
+        used_mb: cg.memory_used_mb,
+        available_mb: Math.max(0, cg.memory_limit_mb - cg.memory_used_mb),
+        host_total_mb: hostMem.total_mb,
+      }
+    : { source: "host", total_mb: hostMem.total_mb, used_mb: hostMem.used_mb, available_mb: hostMem.available_mb };
   return {
     ok: true,
     service: SERVICE,
     version: VERSION,
     hostname: os.hostname(),
-    uptime_s: readUptime(),
+    uptime_s: containerUptimeS,
+    host_uptime_s: readUptime(),
     load: readLoad(),
-    memory: readMeminfo(),
+    memory,
+    cpu: { host_cores: os.cpus().length, quota_cores: cg.cpu_quota_cores || null },
+    file_caps: fileCaps,
+    sandbox: { no_new_privs: readNoNewPrivs(), uid: typeof process.getuid === "function" ? process.getuid() : null, sudo: false, raw_sockets: false },
     desktop: {
       display: KALI_DISPLAY,
       geometry: KALI_GEOMETRY,
@@ -422,7 +499,8 @@ const server = http.createServer(async (req, res) => {
       version: VERSION,
       status: x11 ? "up" : "starting",
       x11_socket: x11,
-      uptime_s: readUptime(),
+      uptime_s: await readContainerUptime(),
+      host_uptime_s: readUptime(),
       timestamp: new Date().toISOString(),
     });
   }
