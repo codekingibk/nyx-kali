@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>NYX // Kali box</title>
+<style>
+  :root {
+    --ink: #0a101c;
+    --ink-2: #101a2c;
+    --bone: #ece6d8;
+    --bone-dim: #b9b3a5;
+    --signal: #ff5a2b;
+    --line: rgba(236, 230, 216, 0.16);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 620px at 82% -10%, #1b2c49 0%, transparent 62%),
+      linear-gradient(180deg, var(--ink) 0%, #070c15 100%);
+    color: var(--bone);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+  .shell { width: min(440px, 100%); }
+  .mark {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin-bottom: 26px;
+  }
+  .mark b {
+    font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    color: var(--signal);
+    font-weight: 700;
+  }
+  .mark span {
+    font-family: "Cascadia Mono", Consolas, monospace;
+    font-size: 12px;
+    color: var(--bone-dim);
+  }
+  h1 {
+    font-size: clamp(34px, 8vw, 46px);
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+  p.lede { margin: 0 0 28px; color: var(--bone-dim); font-size: 15px; line-height: 1.5; max-width: 36ch; }
+  form { display: grid; gap: 14px; }
+  label { display: grid; gap: 6px; font-size: 12px; color: var(--bone-dim); font-family: "Cascadia Mono", Consolas, monospace; }
+  input {
+    width: 100%;
+    background: var(--ink-2);
+    border: 1px solid var(--line);
+    color: var(--bone);
+    font: 15px/1 "Segoe UI", system-ui, sans-serif;
+    padding: 13px 14px;
+    border-radius: 4px;
+    outline: none;
+  }
+  input:focus { border-color: var(--bone); }
+  button {
+    margin-top: 8px;
+    background: var(--signal);
+    color: #160803;
+    border: 0;
+    border-radius: 4px;
+    padding: 14px 16px;
+    font: 700 15px/1 "Segoe UI", system-ui, sans-serif;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: background 0.16s ease, transform 0.12s ease;
+  }
+  button:hover { background: #ff7046; }
+  button:active { transform: scale(0.985); }
+  button[disabled] { opacity: 0.6; cursor: wait; }
+  .err { min-height: 20px; color: #ff8a63; font-size: 13px; margin-top: 2px; }
+  .foot { margin-top: 34px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; color: var(--bone-dim); display: flex; justify-content: space-between; gap: 12px; }
+</style>
+</head>
+<body>
+  <main class="shell">
+    <div class="mark"><b>[N] // KALI BOX</b><span>desktop gateway</span></div>
+    <h1>Sign in to the<br />desktop.</h1>
+    <p class="lede">LXDE on Kali rolling, streamed from the box. Same credentials protect the shell.</p>
+    <form id="f" autocomplete="off">
+      <label>user
+        <input id="u" name="username" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus />
+      </label>
+      <label>password
+        <input id="p" name="password" type="password" required />
+      </label>
+      <button id="b" type="submit"><span>Open desktop</span><span aria-hidden="true">→</span></button>
+      <div class="err" id="e" role="alert" aria-live="polite"></div>
+    </form>
+    <div class="foot"><span>noVNC · TigerVNC</span><span>nyx-kali</span></div>
+  </main>
+  <script>
+    var f = document.getElementById("f"), e = document.getElementById("e"), b = document.getElementById("b");
+    f.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      e.textContent = "";
+      b.disabled = true;
+      try {
+        var res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: document.getElementById("u").value, password: document.getElementById("p").value })
+        });
+        var data = {};
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok) {
+          e.textContent = res.status === 401 ? "Wrong username or password." : (data.error || "Login failed. Try again.");
+          b.disabled = false;
+          return;
+        }
+        location.href = "/vnc.html?autoconnect=true&resize=scale&reconnect=true";
+      } catch (err) {
+        e.textContent = "Could not reach the box. Check your connection and try again.";
+        b.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

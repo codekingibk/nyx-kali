@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# LXDE desktop session for the NYX Kali box. Runs as the unprivileged desktop user.
+set -u
+
+export DISPLAY="${KALI_DISPLAY:-:1}"
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+# Wallpaper installed at build time; pcmanfm draws the desktop icons and wallpaper.
+WALL=$(ls /opt/nyx-kali/wallpaper/default.* 2>/dev/null | head -n 1 || true)
+if [ -n "$WALL" ]; then
+  pcmanfm --set-wallpaper="$WALL" --wallpaper-mode=fit >/dev/null 2>&1 || true
+fi
+xsetroot -solid "#0a101c" >/dev/null 2>&1 || true
+
+openbox >/dev/null 2>&1 &
+OB_PID=$!
+
+for i in $(seq 1 50); do
+  if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then break; fi
+  sleep 0.1
+done
+
+lxpanel >/dev/null 2>&1 &
+PANEL_PID=$!
+pcmanfm --desktop --profile LXDE >/dev/null 2>&1 &
+FM_PID=$!
+
+cleanup() {
+  kill "$PANEL_PID" "$FM_PID" 2>/dev/null || true
+}
+trap cleanup EXIT TERM INT
+
+wait "$OB_PID"
