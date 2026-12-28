@@ -221,7 +221,9 @@ function readCgroup() {
   let cur = readInt("/sys/fs/cgroup/memory.current");
   if (!lim) lim = readInt("/sys/fs/cgroup/memory/memory.limit_in_bytes");
   if (!cur) cur = readInt("/sys/fs/cgroup/memory/memory.usage_in_bytes");
-  if (lim > 0 && lim < 1 << 60) out.memory_limit_mb = Math.round(lim / 1048576);
+  // 2 ** 60, not 1 << 60: JS shifts are 32-bit, so 1 << 60 would be 1 << 28 (256 MiB).
+  const UNLIMITED = 2 ** 60;
+  if (lim > 0 && lim < UNLIMITED) out.memory_limit_mb = Math.round(lim / 1048576);
   if (cur > 0) out.memory_used_mb = Math.round(cur / 1048576);
   try {
     const raw = fs.readFileSync("/sys/fs/cgroup/cpu.max", "utf8").trim().split(/\s+/);
