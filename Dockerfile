@@ -44,6 +44,19 @@ RUN apt-get update \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /tmp/*
 
+# Render runs containers with NoNewPrivs=1, and the kernel refuses to exec files that carry
+# file capabilities under that flag (nmap's wrapper dies with "Operation not permitted").
+# Bounding set has no NET_RAW/NET_ADMIN anyway, so strip every file capability in the image:
+# tools then run unprivileged as `nyx` and use connect/userland modes (nmap -sT -sV -Pn).
+RUN for d in /usr/bin /usr/sbin /usr/lib /usr/libexec /opt; do \
+      if [ -d "$d" ]; then \
+        getcap -r "$d" 2>/dev/null | while read -r f rest; do \
+          echo "stripping file caps: $f ($rest)"; setcap -r "$f" || true; \
+        done; \
+      fi; \
+    done \
+ && ! getcap -r /usr/lib/nmap 2>/dev/null | grep -q .
+
 # Desktop wallpaper: find Kali's shipped wallpaper and bake a fallback (no Kali wallpaper
 # on a lean image still leaves a usable dark desktop).
 RUN mkdir -p /opt/nyx-kali/wallpaper \
