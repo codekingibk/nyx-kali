@@ -505,7 +505,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/") {
       // Basic-auth callers get the cookie too, so the WebSocket upgrade carries a session.
-      const headers = validBasic(req) ? { Set-Cookie: makeSessionCookie(req) } : {};
+      const headers = validBasic(req) ? { "Set-Cookie": makeSessionCookie(req) } : {};
       res.writeHead(302, { ...headers, Location: "/vnc.html?autoconnect=true&resize=scale&reconnect=true" });
       return res.end();
     }
