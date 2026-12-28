@@ -32,8 +32,8 @@ RUN apt-get update \
       mitmproxy python3-pwntools patchelf apktool firefox-esr" \
  && OPT="wafw00f recon-ng fierce amass subfinder enum4linux-ng sslyze testssl.sh proxychains4 \
       dirsearch feroxbuster wpscan nuclei dalfox commix hashid mdk4 set exploitdb \
-      impacket-scripts responder evil-winrm kerbrute volatility3 imagemagick" \
- && has_candidate() { apt-cache policy "$1" 2>/dev/null | grep -qE 'Candidate: [^ ]'; } \
+      impacket-scripts responder evil-winrm imagemagick" \
+ && has_candidate() { apt-cache policy "$1" 2>/dev/null | grep -qE 'Candidate: [^ (]'; } \
  && for p in $OPT; do \
       if has_candidate "$p"; then PKGS="$PKGS $p"; else echo "optional package unavailable in kali-rolling: $p"; fi; \
     done \
