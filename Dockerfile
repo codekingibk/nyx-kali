@@ -33,12 +33,13 @@ RUN apt-get update \
  && OPT="wafw00f recon-ng fierce amass subfinder enum4linux-ng sslyze testssl.sh proxychains4 \
       dirsearch feroxbuster wpscan nuclei dalfox commix hashid mdk4 set exploitdb \
       impacket-scripts responder evil-winrm kerbrute volatility3 imagemagick" \
+ && has_candidate() { apt-cache policy "$1" 2>/dev/null | grep -qE 'Candidate: [^ ]'; } \
  && for p in $OPT; do \
-      if apt-cache show "$p" >/dev/null 2>&1; then PKGS="$PKGS $p"; else echo "optional package not in kali-rolling: $p"; fi; \
+      if has_candidate "$p"; then PKGS="$PKGS $p"; else echo "optional package unavailable in kali-rolling: $p"; fi; \
     done \
- && if apt-cache show netexec >/dev/null 2>&1; then PKGS="$PKGS netexec"; \
-    elif apt-cache show crackmapexec >/dev/null 2>&1; then PKGS="$PKGS crackmapexec"; \
-    else echo "optional package not in kali-rolling: netexec/crackmapexec"; fi \
+ && if has_candidate netexec; then PKGS="$PKGS netexec"; \
+    elif has_candidate crackmapexec; then PKGS="$PKGS crackmapexec"; \
+    else echo "optional package unavailable in kali-rolling: netexec/crackmapexec"; fi \
  && apt-get install -y --no-install-recommends $PKGS \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb /tmp/*
